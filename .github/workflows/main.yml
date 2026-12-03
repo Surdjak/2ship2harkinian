@@ -283,12 +283,13 @@ jobs:
         key: ${{ steps.restore-cache-vcpkg.outputs.cache-primary-key }}
         path: vcpkg
 
-  # 3Ship: publish the builds. A push to phase0 replaces the rolling "playtest" pre-release; a v* tag makes a release
-  # of its own. Neither holds a ROM or ROM-extracted data: the game asks for both ROMs at first launch. macOS runners
-  # are often unavailable, so a missing macOS build does not hold back Linux and Windows.
+  # 3Ship: publish the builds. A push to main, master or develop, or a run started by hand on any branch, replaces that
+  # branch's rolling "<branch>-latest" pre-release; a v* tag makes a release of its own. Neither holds a ROM or
+  # ROM-extracted data: the game asks for both ROMs at first launch. macOS runners are often unavailable, so a missing
+  # macOS build does not hold back Linux and Windows.
   release:
     needs: [build-linux, build-macos, build-windows]
-    if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.build-windows.result == 'success' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/phase0' || startsWith(github.ref, 'refs/tags/v')) }}
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' && needs.build-windows.result == 'success' && github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || contains(fromJSON('["refs/heads/main", "refs/heads/master", "refs/heads/develop"]'), github.ref) || startsWith(github.ref, 'refs/tags/v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -317,7 +318,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "3Ship $GITHUB_REF_NAME" --notes-file notes.md \
             3ship-*.zip
         else
-          gh release delete playtest --cleanup-tag --yes || true
-          gh release create playtest --prerelease --target "$GITHUB_SHA" --title "3Ship playtest (${GITHUB_SHA::9})" \
+          gh release delete "$GITHUB_REF_NAME-latest" --cleanup-tag --yes || true
+          gh release create "$GITHUB_REF_NAME-latest" --prerelease --target "$GITHUB_SHA" \
+            --title "3Ship $GITHUB_REF_NAME (${GITHUB_SHA::9})" \
             --notes-file notes.md 3ship-*.zip
         fi
